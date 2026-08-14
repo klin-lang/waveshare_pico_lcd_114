@@ -1,0 +1,17 @@
+/// Draw a few rectangles.
+import "../../waveshare_pico_lcd_114" board
+
+@[link("startup.s")]
+@[link("boot2_w25q080.S")]
+fn main() {
+    let lcd = board.lcd_out(125000000, 10000000)
+    lcd.backlight(true)
+    lcd.fill(board.color_black())
+    lcd.fill_rect(10, 10, 80, 40, board.color_red())
+    lcd.fill_rect(100, 20, 60, 60, board.color_green())
+    lcd.hline(0, 100, 240, board.color_blue())
+    lcd.vline(120, 0, 135, board.color_yellow())
+    while true {
+        board.delay_ms(1000)
+    }
+}

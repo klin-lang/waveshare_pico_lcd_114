@@ -1,0 +1,22 @@
+/// Cycle solid colors on the 240×135 ST7789.
+import "../../waveshare_pico_lcd_114" board
+
+@[link("startup.s")]
+@[link("boot2_w25q080.S")]
+fn main() {
+    let lcd = board.lcd_out(125000000, 10000000)
+    lcd.backlight(true)
+
+    while true {
+        lcd.fill(board.color_red())
+        board.delay_ms(400)
+        lcd.fill(board.color_green())
+        board.delay_ms(400)
+        lcd.fill(board.color_blue())
+        board.delay_ms(400)
+        lcd.fill(board.color_white())
+        board.delay_ms(400)
+        lcd.fill(board.color_black())
+        board.delay_ms(400)
+    }
+}
