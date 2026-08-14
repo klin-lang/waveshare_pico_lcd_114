@@ -1,0 +1,5 @@
+module waveshare_pico_lcd_114
+
+pub fn version(): i32 {
+    return 1
+}

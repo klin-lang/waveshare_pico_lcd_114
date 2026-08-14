@@ -1,0 +1,287 @@
+/// ST7789 240×135 IPS — Waveshare Pico-LCD-1.14 (4-wire SPI).
+/// Init / offsets match Waveshare landscape (MADCTL 0x70, X+40 / Y+53).
+/// `@v0.1.0`: fill / fill_rect / hline / vline / pixel + backlight.
+module waveshare_pico_lcd_114
+
+import "github/klin-lang/machine_rp" machine
+
+pub struct Lcd {
+    spi: machine.Spi
+    dma: machine.Dma
+    dreq: i32
+    dc: machine.Pin
+    cs: machine.Pin
+    rst: machine.Pin
+    bl: machine.Pin
+    width: i32
+    height: i32
+}
+
+fn spi_put(lcd: Lcd, b: i32) {
+    let drain = lcd.spi.write_read_u8(b & 255)
+    let _keep = drain * 0
+}
+
+fn write_cmd(lcd: Lcd, cmd: i32) {
+    lcd.dc.low()
+    lcd.cs.low()
+    spi_put(lcd, cmd)
+    lcd.cs.high()
+}
+
+fn write_data_u8(lcd: Lcd, v: i32) {
+    lcd.dc.high()
+    lcd.cs.low()
+    spi_put(lcd, v)
+    lcd.cs.high()
+}
+
+fn write_data_u16(lcd: Lcd, v: i32) {
+    write_data_u8(lcd, (v >> 8) & 255)
+    write_data_u8(lcd, v & 255)
+}
+
+fn write_color(lcd: Lcd, color: i32) {
+    write_data_u8(lcd, color & 255)
+    write_data_u8(lcd, (color >> 8) & 255)
+}
+
+fn soft_reset(lcd: Lcd) {
+    lcd.rst.high()
+    delay_ms(20)
+    lcd.rst.low()
+    delay_ms(20)
+    lcd.rst.high()
+    delay_ms(120)
+}
+
+fn lcd_init(lcd: Lcd) {
+    soft_reset(lcd)
+
+    write_cmd(lcd, 0x3A) // COLMOD RGB565
+    write_data_u8(lcd, 0x05)
+
+    write_cmd(lcd, 0xB2) // PORCTRL
+    write_data_u8(lcd, 0x0C)
+    write_data_u8(lcd, 0x0C)
+    write_data_u8(lcd, 0x00)
+    write_data_u8(lcd, 0x33)
+    write_data_u8(lcd, 0x33)
+
+    write_cmd(lcd, 0xB7) // GCTRL
+    write_data_u8(lcd, 0x35)
+
+    write_cmd(lcd, 0xBB) // VCOMS
+    write_data_u8(lcd, 0x19)
+
+    write_cmd(lcd, 0xC0) // LCMCTRL
+    write_data_u8(lcd, 0x2C)
+
+    write_cmd(lcd, 0xC2) // VDVVRHEN
+    write_data_u8(lcd, 0x01)
+
+    write_cmd(lcd, 0xC3) // VRHS
+    write_data_u8(lcd, 0x12)
+
+    write_cmd(lcd, 0xC4) // VDVS
+    write_data_u8(lcd, 0x20)
+
+    write_cmd(lcd, 0xC6) // FRCTRL2
+    write_data_u8(lcd, 0x0F)
+
+    write_cmd(lcd, 0xD0) // PWCTRL1
+    write_data_u8(lcd, 0xA4)
+    write_data_u8(lcd, 0xA1)
+
+    write_cmd(lcd, 0xE0) // PVGAMCTRL
+    write_data_u8(lcd, 0xD0)
+    write_data_u8(lcd, 0x04)
+    write_data_u8(lcd, 0x0D)
+    write_data_u8(lcd, 0x11)
+    write_data_u8(lcd, 0x13)
+    write_data_u8(lcd, 0x2B)
+    write_data_u8(lcd, 0x3F)
+    write_data_u8(lcd, 0x54)
+    write_data_u8(lcd, 0x4C)
+    write_data_u8(lcd, 0x18)
+    write_data_u8(lcd, 0x0D)
+    write_data_u8(lcd, 0x0B)
+    write_data_u8(lcd, 0x1F)
+    write_data_u8(lcd, 0x23)
+
+    write_cmd(lcd, 0xE1) // NVGAMCTRL
+    write_data_u8(lcd, 0xD0)
+    write_data_u8(lcd, 0x04)
+    write_data_u8(lcd, 0x0C)
+    write_data_u8(lcd, 0x11)
+    write_data_u8(lcd, 0x13)
+    write_data_u8(lcd, 0x2C)
+    write_data_u8(lcd, 0x3F)
+    write_data_u8(lcd, 0x44)
+    write_data_u8(lcd, 0x51)
+    write_data_u8(lcd, 0x2F)
+    write_data_u8(lcd, 0x1F)
+    write_data_u8(lcd, 0x1F)
+    write_data_u8(lcd, 0x20)
+    write_data_u8(lcd, 0x23)
+
+    write_cmd(lcd, 0x21) // INVON
+    write_cmd(lcd, 0x11) // SLPOUT
+    delay_ms(120)
+
+    write_cmd(lcd, 0x36) // MADCTL landscape
+    write_data_u8(lcd, 0x70)
+
+    write_cmd(lcd, 0x29) // DISPON
+}
+
+/// RP2040: open SPI1 + DMA + control pins and run ST7789 init.
+/// `peri_clk_hz` = clk_peri (explicit).
+pub fn lcd_out(peri_clk_hz: i32, spi_baud_hz: i32): Lcd {
+    let spi = machine.spi_out(
+        lcd_spi(),
+        lcd_sclk(),
+        lcd_mosi(),
+        lcd_miso_unused(),
+        peri_clk_hz,
+        spi_baud_hz,
+        0
+    )
+    let dma = machine.dma_out(lcd_dma_ch())
+    let dc = machine.pin_out(lcd_dc())
+    let cs = machine.pin_out(lcd_cs())
+    let rst = machine.pin_out(lcd_rst())
+    let bl = machine.pin_out(lcd_bl())
+    cs.high()
+    dc.high()
+    bl.high()
+
+    let lcd = Lcd{
+        spi: spi,
+        dma: dma,
+        dreq: machine.dma_dreq_spi1_tx(),
+        dc: dc,
+        cs: cs,
+        rst: rst,
+        bl: bl,
+        width: lcd_width(),
+        height: lcd_height()
+    }
+    lcd_init(lcd)
+    return lcd
+}
+
+/// RP2350 / Pico 2 twin of `lcd_out`.
+pub fn lcd_out_rp2350(peri_clk_hz: i32, spi_baud_hz: i32): Lcd {
+    let spi = machine.spi_out_rp2350(
+        lcd_spi(),
+        lcd_sclk(),
+        lcd_mosi(),
+        lcd_miso_unused(),
+        peri_clk_hz,
+        spi_baud_hz,
+        0
+    )
+    let dma = machine.dma_out_rp2350(lcd_dma_ch())
+    let dc = machine.pin_out_rp2350(lcd_dc())
+    let cs = machine.pin_out_rp2350(lcd_cs())
+    let rst = machine.pin_out_rp2350(lcd_rst())
+    let bl = machine.pin_out_rp2350(lcd_bl())
+    cs.high()
+    dc.high()
+    bl.high()
+
+    let lcd = Lcd{
+        spi: spi,
+        dma: dma,
+        dreq: machine.dma_dreq_spi1_tx_rp2350(),
+        dc: dc,
+        cs: cs,
+        rst: rst,
+        bl: bl,
+        width: lcd_width(),
+        height: lcd_height()
+    }
+    lcd_init(lcd)
+    return lcd
+}
+
+pub fn (lcd: Lcd) backlight(on: bool) {
+    if on {
+        lcd.bl.high()
+    } else {
+        lcd.bl.low()
+    }
+}
+
+pub fn (lcd: Lcd) set_window(x0: i32, y0: i32, x1: i32, y1: i32) {
+    let xs = x0 + lcd_x_offset()
+    let xe = x1 + lcd_x_offset()
+    let ys = y0 + lcd_y_offset()
+    let ye = y1 + lcd_y_offset()
+
+    write_cmd(lcd, 0x2A) // CASET
+    write_data_u16(lcd, xs)
+    write_data_u16(lcd, xe)
+
+    write_cmd(lcd, 0x2B) // RASET
+    write_data_u16(lcd, ys)
+    write_data_u16(lcd, ye)
+
+    write_cmd(lcd, 0x2C) // RAMWR
+}
+
+pub fn (lcd: Lcd) fill(color: i32) {
+    lcd.fill_rect(0, 0, lcd.width, lcd.height, color)
+}
+
+pub fn (lcd: Lcd) fill_rect(x: i32, y: i32, w: i32, h: i32, color: i32) {
+    if w <= 0 {
+        return
+    }
+    if h <= 0 {
+        return
+    }
+    let x1 = x + w - 1
+    let y1 = y + h - 1
+    lcd.set_window(x, y, x1, y1)
+
+    lcd.dc.high()
+    lcd.cs.low()
+    let lo = color & 255
+    let hi = (color >> 8) & 255
+    let nbytes = w * h * 2
+    lcd.spi.write_dma_repeat2(lcd.dma, lo, hi, nbytes, lcd.dreq)
+    lcd.cs.high()
+}
+
+pub fn (lcd: Lcd) pixel(x: i32, y: i32, color: i32) {
+    if x < 0 {
+        return
+    }
+    if y < 0 {
+        return
+    }
+    if x >= lcd.width {
+        return
+    }
+    if y >= lcd.height {
+        return
+    }
+    lcd.set_window(x, y, x, y)
+    write_color(lcd, color)
+}
+
+pub fn (lcd: Lcd) hline(x: i32, y: i32, w: i32, color: i32) {
+    lcd.fill_rect(x, y, w, 1, color)
+}
+
+pub fn (lcd: Lcd) vline(x: i32, y: i32, h: i32, color: i32) {
+    lcd.fill_rect(x, y, 1, h, color)
+}
+
+pub fn (lcd: Lcd) deinit() {
+    lcd.backlight(false)
+    lcd.dma.deinit()
+    lcd.spi.deinit()
+}

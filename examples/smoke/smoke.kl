@@ -1,0 +1,26 @@
+// Host emit-c smoke (pins / version; no LCD hardware).
+import "../../waveshare_pico_lcd_114" board
+
+fn main() {
+  if board.version() != 1 {
+    return
+  }
+  if board.lcd_width() != 240 {
+    return
+  }
+  if board.lcd_height() != 135 {
+    return
+  }
+  if board.lcd_dc() != 8 {
+    return
+  }
+  if board.lcd_bl() != 13 {
+    return
+  }
+  if board.lcd_x_offset() != 40 {
+    return
+  }
+  if board.color_red() != 0x00F8 {
+    return
+  }
+}
